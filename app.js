@@ -147,7 +147,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
 };
 const DEFAULT_SETTINGS = { theme:'dark', chime:false, vibe:false, voice:false, dim:false,
-  dur:300, pattern:'46', onboarded:false, patterns:[] };
+  dur:300, pattern:'46', onboarded:false, patterns:[], soundStyle:'air', soundVolume:25, voiceStyle:'naomy', voiceVolume:65 };
 const DEFAULT_EMERGENCY = { conditions:'', meds:'', allergies:'', contactName:'', contactPhone:'', notes:'' };
 const DEFAULT_CARDIO = { apptDate:'', holterDate:'', tests:'', gaps:'', questions:'' };
 
@@ -209,6 +209,13 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.da
 
 /* ------------------------------------------------------------------ audio / haptics */
 let audioCtx = null;
+let cueSources = [], voiceAudio = null;
+function stopCueAudio(){
+  for(const s of cueSources){try{s.stop()}catch{}}
+  cueSources=[];
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
+}
+function trackSource(s){cueSources.push(s);s.onended=()=>{cueSources=cueSources.filter(x=>x!==s)};}
 function ensureAudio(){
   try{
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -216,25 +223,42 @@ function ensureAudio(){
   }catch(e){ audioCtx = null; }
   return audioCtx;
 }
-/* Continuous guide tone: rises on inhale, falls on exhale, steady on hold. */
-function guideTone(type, secs){
-  if(!state.settings.chime) return;
-  if(!ensureAudio()) return;
-  const now = audioCtx.currentTime;
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = 'sine'; o.connect(g); g.connect(audioCtx.destination);
-  const lo = 320, hi = 480;
-  if(type === 'in'){ o.frequency.setValueAtTime(lo, now); o.frequency.linearRampToValueAtTime(hi, now + secs); }
-  else if(type === 'out'){ o.frequency.setValueAtTime(hi, now); o.frequency.linearRampToValueAtTime(lo, now + secs); }
-  else { o.frequency.setValueAtTime(lo, now); }
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(0.05, now + 0.18);
-  g.gain.setValueAtTime(0.05, now + Math.max(0.25, secs - 0.35));
-  g.gain.exponentialRampToValueAtTime(0.0001, now + secs);
-  o.start(now); o.stop(now + secs + 0.05);
+/* Low-volume phase cues. Smooth envelope, no clicks or sharp transitions. */
+function guideTone(type, secs, preview=false){
+  if((!preview && !state.settings.chime) || !ensureAudio()) return;
+  const style=state.settings.soundStyle;
+  if(style==='silent'||type==='hold' && style!=='original') return;
+  const now=audioCtx.currentTime, duration=style==='chime'?Math.min(1.1,secs):secs;
+  const gain=audioCtx.createGain(), level=Math.max(0,Math.min(1,Number(state.settings.soundVolume)/100||0))*0.12;
+  if(!level)return;
+  gain.connect(audioCtx.destination);
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(level,now+Math.min(duration*.35,.55));
+  gain.gain.setValueAtTime(level,now+Math.max(duration*.45,duration-.5));
+  gain.gain.linearRampToValueAtTime(0,now+duration);
+  let source;
+  if(style==='air'||style==='ocean'){
+    const samples=Math.ceil(audioCtx.sampleRate*duration);
+    const buffer=audioCtx.createBuffer(1,samples,audioCtx.sampleRate), data=buffer.getChannelData(0);
+    let last=0;
+    for(let i=0;i<samples;i++){last=.97*last+.03*(Math.random()*2-1);data[i]=last*5;}
+    source=audioCtx.createBufferSource();source.buffer=buffer;
+    const filter=audioCtx.createBiquadFilter();filter.type='lowpass';filter.Q.value=.35;
+    const lo=style==='ocean'?180:350, hi=style==='ocean'?450:950;
+    filter.frequency.setValueAtTime(type==='in'?lo:hi,now);
+    filter.frequency.linearRampToValueAtTime(type==='in'?hi:lo,now+duration);
+    source.connect(filter);filter.connect(gain);
+  }else{
+    source=audioCtx.createOscillator();source.type='sine';
+    const lo=style==='original'?320:174,hi=style==='original'?480:232;
+    source.frequency.setValueAtTime(type==='in'?lo:hi,now);
+    if(type!=='hold'&&style!=='chime')source.frequency.linearRampToValueAtTime(type==='in'?hi:lo,now+duration);
+    source.connect(gain);
+  }
+  trackSource(source);source.start(now);source.stop(now+duration+.02);
 }
 function completionChime(){
-  if(!state.settings.chime || !ensureAudio()) return;
+  if(!state.settings.chime || state.settings.soundStyle==='silent' || !ensureAudio()) return;
   const now = audioCtx.currentTime;
   [528, 660].forEach((f, i) => {
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -248,11 +272,14 @@ function completionChime(){
 }
 function vibe(ms){ if(state.settings.vibe && navigator.vibrate){ try{ navigator.vibrate(ms); }catch(e){} } }
 function speakCue(type){
-  if(!state.settings.voice || !('speechSynthesis' in window)) return;
+  if(!state.settings.voice || !['naomy','cartesia'].includes(state.settings.voiceStyle)) return;
   try{
-    const u = new SpeechSynthesisUtterance(CUE[type]);
-    u.rate = 0.9; u.volume = 0.8; u.pitch = 0.95;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    // Only prerecorded provider audio; never fall back to robotic browser speech.
+    if(voiceAudio)voiceAudio.pause();
+    const clip=new Audio('./audio/breath/'+state.settings.voiceStyle+'-'+type+'.mp3');
+    voiceAudio=clip;clip.volume=Math.max(0,Math.min(1,Number(state.settings.voiceVolume)/100||0));
+    clip.play().catch(()=>{if(voiceAudio===clip){voiceAudio=null;$('voiceStatus').textContent='Voice clip unavailable — visual cues remain active.';}});
+
   }catch(e){}
 }
 
@@ -272,6 +299,8 @@ document.querySelectorAll('[data-dur]').forEach(b => b.onclick = () => {
   b.classList.add('on'); state.settings.dur = +b.dataset.dur; save();
 });
 function syncBreatheButtons(){
+  $('soundStyle').value=state.settings.soundStyle; $('soundVolume').value=state.settings.soundVolume;
+  $('voiceStyle').value=state.settings.voiceStyle; $('voiceVolume').value=state.settings.voiceVolume;
   document.querySelectorAll('[data-dur]').forEach(x => x.classList.toggle('on', +x.dataset.dur === state.settings.dur));
   renderPatternButtons();
   $('toggleChime').textContent = state.settings.chime ? '🔔 Sound on' : '🔕 Sound off';
@@ -287,6 +316,12 @@ $('toggleChime').onclick = () => { state.settings.chime = !state.settings.chime;
 $('toggleVibe').onclick  = () => { state.settings.vibe  = !state.settings.vibe;  save(); syncBreatheButtons(); };
 $('toggleVoice').onclick = () => { state.settings.voice = !state.settings.voice; save(); syncBreatheButtons(); };
 $('toggleDim').onclick   = () => { state.settings.dim   = !state.settings.dim;   save(); syncBreatheButtons(); applyDim(); };
+$('soundStyle').onchange=()=>{stopCueAudio();state.settings.soundStyle=$('soundStyle').value;state.settings.chime=state.settings.soundStyle!=='silent';save();syncBreatheButtons();};
+$('soundVolume').oninput=()=>{state.settings.soundVolume=+$('soundVolume').value;save();};
+$('voiceStyle').onchange=()=>{stopCueAudio();state.settings.voiceStyle=$('voiceStyle').value;state.settings.voice=true;$('voiceStatus').textContent='';save();syncBreatheButtons();};
+$('voiceVolume').oninput=()=>{state.settings.voiceVolume=+$('voiceVolume').value;save();};
+$('previewSound').onclick=()=>{stopCueAudio();guideTone('in',2,true);};
+$('previewVoice').onclick=()=>{stopCueAudio();const old=state.settings.voice;state.settings.voice=true;$('voiceStatus').textContent='';speakCue('in');state.settings.voice=old;};
 function applyDim(){ $('overlay').classList.toggle('dim', !!state.settings.dim); }
 
 /* ------------------------------------------------------------------ breathing engine */
@@ -294,7 +329,8 @@ let breath = null;
 function startBreathing(overrideDur){
   ensureAudio(); // resume on the user gesture so the first cue is reliable
   const pat = currentPattern();
-  const total = overrideDur || state.settings.dur;
+  if(breath)stopBreathing(false);
+  const total = typeof overrideDur==='number' && Number.isFinite(overrideDur) && overrideDur>0 ? Math.ceil(overrideDur) : (Number.isFinite(+state.settings.dur)&&+state.settings.dur>0?Math.ceil(+state.settings.dur):300);
   $('ovPattern').textContent = pat.name;
   applyDim();
   $('overlay').classList.add('show');
@@ -323,7 +359,7 @@ function startBreathing(overrideDur){
     if(remaining <= 0){ stopBreathing(true); return; }
     if(t <= 0){
       pi = (pi + 1) % pat.phases.length;
-      const [type, secs] = pat.phases[pi]; t = secs; setPhase(type, secs);
+      const [type, secs] = pat.phases[pi]; t = secs; $('ovCnt').textContent=t; stopCueAudio(); setPhase(type, secs);
     }
   }, 1000);
   $('ovCnt').textContent = t;
@@ -332,10 +368,10 @@ function stopBreathing(done){
   clearInterval(breath); breath = null;
   $('ovCircle').style.transitionDuration = '0.6s'; $('ovCircle').style.transform = 'scale(1)';
   $('overlay').classList.remove('show');
-  if('speechSynthesis' in window){ try{ speechSynthesis.cancel(); }catch(e){} }
+  stopCueAudio();
   if(done){ vibe([80, 80, 80]); completionChime(); }
 }
-$('startBreathe').onclick = startBreathing;
+$('startBreathe').onclick = () => startBreathing();
 $('palpStartBreathe').onclick = () => { show('breathe'); startBreathing(); };
 $('ovStop').onclick = () => stopBreathing(false);
 

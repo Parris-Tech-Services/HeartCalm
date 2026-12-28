@@ -53,11 +53,18 @@
         <button class="btn sm" id="toggleDim">🌙 Dim</button>
       </div>
 
+      <div class="ctrl-label">Breathing sound</div>
+      <div class="field"><label for="soundStyle">Sound style</label><select id="soundStyle"><option value="air">Soft air</option><option value="ocean">Ocean swell</option><option value="chime">Soft bell</option><option value="warm">Warm low tone</option><option value="original">Original tone</option><option value="silent">Silent</option></select></div>
+      <div class="field"><label for="soundVolume">Sound volume</label><input id="soundVolume" type="range" min="0" max="100" value="25"></div>
+      <button class="btn sm" id="previewSound">Preview sound</button>
+      <div class="ctrl-label">Natural voice</div>
+      <div class="field"><label for="voiceStyle">Voice provider</label><select id="voiceStyle"><option value="naomy">ElevenLabs · Naomy (Australian)</option><option value="cartesia">Cartesia · configured voice</option></select></div>
+      <div class="field"><label for="voiceVolume">Voice volume</label><input id="voiceVolume" type="range" min="0" max="100" value="65"></div>
+      <button class="btn sm" id="previewVoice">Preview voice</button><p class="dim" id="voiceStatus" role="status"></p>
       <p class="dim" style="margin-top:12px;font-size:.85rem">
         Recommended: <strong>4–6 breathing</strong> — inhale 4s through the nose, exhale 6s through
         the mouth, no holds (~6 breaths/min). The longer exhale is deliberate and calming, and there
-        are no breath-holds. Turn on <strong>Sound</strong> for a gentle tone that rises as you breathe
-        in and falls as you breathe out. <strong>Dim</strong> lowers the circle's glow for sensitive eyes.
+        are no breath-holds. Choose a gentle sound or silence, and optionally enable recorded voice cues. <strong>Dim</strong> lowers the circle's glow for sensitive eyes.
       </p>
     </div>
 

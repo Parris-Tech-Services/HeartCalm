@@ -41,3 +41,7 @@ npm test
 ```
 
 For current behavioural and safety details, read the implementation notes in [`docs/upgrade-ideas.md`](docs/upgrade-ideas.md).
+
+## Breathing audio (December 2026)
+
+Sound and voice have independent controls. Soft air, ocean swell, soft bell, warm tone, original tone and silence are available; no browser TTS fallback. Provider clips must be generated once, not on each session. Run `node scripts/generate-breath-voices.mjs` with ELEVENLABS_API_KEY or CARTESIA_API_KEY and CARTESIA_VOICE_ID in a trusted environment. The fixed three cues are saved to audio/breath/; commit approved recordings for offline reuse. Never commit keys. If a clip is absent, the app uses visual cues and reports the missing recording.

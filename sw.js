@@ -1,7 +1,7 @@
 /* Calm — service worker
    Cache-first for the app shell so it works fully offline once loaded.
    Bump CACHE when you change any file to force an update. */
-const CACHE = 'calm-v6';
+const CACHE = 'calm-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ self.addEventListener('fetch', e => {
         caches.open(CACHE).then(c => c.put(e.request, copy));
       }
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
   );
 });
 
