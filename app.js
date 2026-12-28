@@ -300,7 +300,7 @@ document.querySelectorAll('[data-dur]').forEach(b => b.onclick = () => {
 });
 function syncBreatheButtons(){
   $('soundStyle').value=state.settings.soundStyle; $('soundVolume').value=state.settings.soundVolume;
-  $('voiceStyle').value=state.settings.voiceStyle; $('voiceVolume').value=state.settings.voiceVolume;
+  if(state.settings.voiceStyle!=='naomy')state.settings.voiceStyle='naomy'; $('voiceStyle').value=state.settings.voiceStyle; $('voiceVolume').value=state.settings.voiceVolume;
   document.querySelectorAll('[data-dur]').forEach(x => x.classList.toggle('on', +x.dataset.dur === state.settings.dur));
   renderPatternButtons();
   $('toggleChime').textContent = state.settings.chime ? '🔔 Sound on' : '🔕 Sound off';

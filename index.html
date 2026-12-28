@@ -58,9 +58,9 @@
       <div class="field"><label for="soundVolume">Sound volume</label><input id="soundVolume" type="range" min="0" max="100" value="25"></div>
       <button class="btn sm" id="previewSound">Preview sound</button>
       <div class="ctrl-label">Natural voice</div>
-      <div class="field"><label for="voiceStyle">Voice provider</label><select id="voiceStyle"><option value="naomy">ElevenLabs · Naomy (Australian)</option><option value="cartesia">Cartesia · configured voice</option></select></div>
+      <div class="field"><label for="voiceStyle">Voice provider</label><select id="voiceStyle"><option value="naomy">ElevenLabs · Naomy (Australian)</option><option value="cartesia" disabled>Cartesia · not installed</option></select></div>
       <div class="field"><label for="voiceVolume">Voice volume</label><input id="voiceVolume" type="range" min="0" max="100" value="65"></div>
-      <button class="btn sm" id="previewVoice">Preview voice</button><p class="dim" id="voiceStatus" role="status"></p>
+      <button class="btn sm" id="previewVoice">Preview voice</button><p class="dim" id="voiceStatus" role="status"></p><p class="dim" style="font-size:.8rem">Voice audio by ElevenLabs. Stored recordings work offline after caching.</p>
       <p class="dim" style="margin-top:12px;font-size:.85rem">
         Recommended: <strong>4–6 breathing</strong> — inhale 4s through the nose, exhale 6s through
         the mouth, no holds (~6 breaths/min). The longer exhale is deliberate and calming, and there

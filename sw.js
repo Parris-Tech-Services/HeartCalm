@@ -1,13 +1,16 @@
 /* Calm — service worker
    Cache-first for the app shell so it works fully offline once loaded.
    Bump CACHE when you change any file to force an update. */
-const CACHE = 'calm-v7';
+const CACHE = 'calm-v8';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './pure.js',
   './app.js',
+  './audio/breath/naomy-in.mp3',
+  './audio/breath/naomy-hold.mp3',
+  './audio/breath/naomy-out.mp3',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
