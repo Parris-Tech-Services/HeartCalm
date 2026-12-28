@@ -10,6 +10,7 @@ import {
   SCHEMA_VERSION, normalizeEntry, normalizeLogs, entrySymptoms, entryReliever,
 } from './pure.js';
 
+import {phaseAt,renderTrack,loadVoiceClips} from './breath-media.js';
 const $ = id => document.getElementById(id);
 
 /* ------------------------------------------------------------------ data */
@@ -325,55 +326,103 @@ $('previewVoice').onclick=()=>{stopCueAudio();const old=state.settings.voice;sta
 function applyDim(){ $('overlay').classList.toggle('dim', !!state.settings.dim); }
 
 /* ------------------------------------------------------------------ breathing engine */
-let breath = null;
-function startBreathing(overrideDur){
-  ensureAudio(); // resume on the user gesture so the first cue is reliable
-  const pat = currentPattern();
-  if(breath)stopBreathing(false);
-  const total = typeof overrideDur==='number' && Number.isFinite(overrideDur) && overrideDur>0 ? Math.ceil(overrideDur) : (Number.isFinite(+state.settings.dur)&&+state.settings.dur>0?Math.ceil(+state.settings.dur):300);
-  $('ovPattern').textContent = pat.name;
-  applyDim();
-  $('overlay').classList.add('show');
-  let remaining = total;
-  let pi = 0, t = pat.phases[0][1];
-  let curScale = 1;
-  $('ovTime').textContent = fmt(remaining);
-  setPhase(pat.phases[0][0], t);
-
-  function setPhase(type, secs){
-    $('ovCue').textContent = CUE[type];
-    if(type === 'in') curScale = 2.0;
-    else if(type === 'out') curScale = 0.85;
-    // 'hold' keeps the current size (fixes the box-breathing jump bug)
-    if(!reduceMotion){
-      $('ovCircle').style.transitionDuration = secs + 's';
-      requestAnimationFrame(() => { $('ovCircle').style.transform = 'scale(' + curScale + ')'; });
-    }
-    guideTone(type, secs); speakCue(type); vibe(type === 'in' ? 60 : type === 'out' ? 40 : 25);
+let breath=null, mediaUrl=null, voiceClips=null, voiceLoad=null, sessionToken=0;
+const sessionAudio=$('sessionAudio');
+function preloadVoices(){
+ if(voiceClips)return Promise.resolve(voiceClips);
+ if(!voiceLoad)voiceLoad=loadVoiceClips().then(v=>voiceClips=v).catch(e=>{voiceLoad=null;throw e});
+ return voiceLoad;
+}
+preloadVoices().catch(()=>{});
+function mediaState(value){
+ if('mediaSession' in navigator){try{navigator.mediaSession.playbackState=value}catch{}}
+}
+function setMediaControls(pat){
+ if(!('mediaSession' in navigator))return;
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:pat.name,artist:'HeartCalm · Guided breathing',artwork:[{src:new URL('./icon-192.png',location.href).href,sizes:'192x192',type:'image/png'}]});}catch{}
+ for(const [action,handler] of Object.entries({play:()=>resumeBreathing(),pause:()=>pauseBreathing(),stop:()=>stopBreathing(false),seekbackward:null,seekforward:null,seekto:null,previoustrack:null,nexttrack:null})){try{navigator.mediaSession.setActionHandler(action,handler)}catch{}}
+}
+function clearMedia(){
+ sessionAudio.pause();sessionAudio.removeAttribute('src');sessionAudio.load();
+ if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl=null;}
+ mediaState('none');
+ if('mediaSession' in navigator){try{navigator.mediaSession.metadata=null}catch{}for(const action of ['play','pause','stop']){try{navigator.mediaSession.setActionHandler(action,null)}catch{}}}
+}
+function updateSession(){
+ const b=breath;if(!b||b.preparing)return;
+ const elapsed=b.audible?sessionAudio.currentTime:(b.paused?b.offset:b.offset+(performance.now()-b.start)/1000);
+ const remaining=Math.max(0,b.total-elapsed);
+ $('ovTime').textContent=fmt(Math.ceil(remaining));
+ if(remaining<=0||b.audible&&sessionAudio.ended){stopBreathing(true);return;}
+ const p=phaseAt(b.pat.phases,elapsed);
+ $('ovCnt').textContent=Math.ceil(p.left);
+ if(b.serial!==p.serial){
+  b.serial=p.serial;$('ovCue').textContent=CUE[p.type];
+  if(!reduceMotion&&p.type!=='hold'){
+   $('ovCircle').style.transitionDuration=p.left+'s';
+   $('ovCircle').style.transform='scale('+(p.type==='in'?2:.85)+')';
   }
-
-  breath = setInterval(() => {
-    remaining--; t--;
-    $('ovTime').textContent = fmt(Math.max(remaining, 0));
-    $('ovCnt').textContent = t > 0 ? t : '';
-    if(remaining <= 0){ stopBreathing(true); return; }
-    if(t <= 0){
-      pi = (pi + 1) % pat.phases.length;
-      const [type, secs] = pat.phases[pi]; t = secs; $('ovCnt').textContent=t; stopCueAudio(); setPhase(type, secs);
-    }
-  }, 1000);
-  $('ovCnt').textContent = t;
+  if(!document.hidden&&!b.paused)vibe(p.type==='in'?60:p.type==='out'?40:25);
+ }
+}
+function setPaused(paused,message){
+ if(!breath)return;breath.paused=paused;$('ovPause').textContent=paused?'Resume':'Pause';
+ $('ovStatus').textContent=message||(paused?'Paused — tap Resume to continue.':breath.audible?'Audio continues when switching apps where supported.':'Visual-only session — audio is off.');
+ if(breath.audible)mediaState(paused?'paused':'playing');
+}
+function pauseBreathing(){
+ const b=breath;if(!b||b.preparing||b.paused)return;
+ if(b.audible)sessionAudio.pause();else{b.offset+=(performance.now()-b.start)/1000;setPaused(true);}
+}
+function resumeBreathing(){
+ const b=breath;if(!b||b.preparing)return;
+ if(b.audible){sessionAudio.play().catch(()=>{if(breath===b)setPaused(true,'Playback blocked — tap Resume to try again.');});}
+ else{b.start=performance.now();setPaused(false);updateSession();}
+}
+sessionAudio.addEventListener('play',()=>{if(breath?.audible){setPaused(false);updateSession();}});
+sessionAudio.addEventListener('pause',()=>{if(breath?.audible&&!breath.preparing&&!sessionAudio.ended)setPaused(true);});
+sessionAudio.addEventListener('ended',()=>{if(breath?.audible)stopBreathing(true);});
+sessionAudio.addEventListener('error',()=>{if(breath?.audible&&!breath.preparing)setPaused(true,'Audio interrupted — tap Resume, or Finish and restart.');});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateSession();});
+window.addEventListener('pageshow',updateSession);
+async function startBreathing(overrideDur){
+ if(breath)stopBreathing(false);stopCueAudio();
+ const token=++sessionToken,pat=currentPattern();
+ const total=Math.min(1800,typeof overrideDur==='number'&&Number.isFinite(overrideDur)&&overrideDur>0?Math.ceil(overrideDur):(Number.isFinite(+state.settings.dur)&&+state.settings.dur>0?Math.ceil(+state.settings.dur):300));
+ const settings={...state.settings};
+ const audible=(settings.voice&&settings.voiceVolume>0)||(settings.chime&&settings.soundStyle!=='silent'&&settings.soundVolume>0);
+ const b=breath={pat,total,audible,preparing:true,paused:false,offset:0,start:performance.now(),serial:-1,timer:null};
+ $('ovPattern').textContent=pat.name;applyDim();$('overlay').classList.add('show');
+ $('ovTime').textContent=fmt(total);$('ovCue').textContent=CUE[pat.phases[0][0]];$('ovCnt').textContent=pat.phases[0][1];$('ovPause').disabled=true;
+ $('ovStatus').textContent=audible?'Preparing background audio…':'Visual-only session — audio is off.';
+ try{
+  if(audible){
+   const clips=settings.voice&&settings.voiceVolume>0?(voiceClips||await preloadVoices()):{};
+   if(token!==sessionToken||breath!==b)return;
+   const wav=renderTrack(pat.phases,total,settings,clips);
+   mediaUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
+   sessionAudio.src=mediaUrl;setMediaControls(pat);
+  }
+  b.preparing=false;b.start=performance.now();$('ovPause').disabled=false;
+  b.timer=setInterval(updateSession,200);updateSession();
+  if(audible){setPaused(true,'Tap Resume if your browser blocks playback.');resumeBreathing();}
+  else setPaused(false);
+ }catch(e){
+  if(breath!==b)return;
+  b.preparing=false;b.paused=true;$('ovPause').disabled=true;$('ovStatus').textContent='Could not prepare audio. Finish and restart, or disable voice to use sound only.';
+ }
 }
 function stopBreathing(done){
-  clearInterval(breath); breath = null;
-  $('ovCircle').style.transitionDuration = '0.6s'; $('ovCircle').style.transform = 'scale(1)';
-  $('overlay').classList.remove('show');
-  stopCueAudio();
-  if(done){ vibe([80, 80, 80]); completionChime(); }
+ ++sessionToken;
+ const b=breath;breath=null;if(b?.timer)clearInterval(b.timer);clearMedia();
+ $('ovCircle').style.transitionDuration='0.6s';$('ovCircle').style.transform='scale(1)';
+ $('overlay').classList.remove('show');stopCueAudio();
+ if(done){vibe([80,80,80]);}
 }
-$('startBreathe').onclick = () => startBreathing();
-$('palpStartBreathe').onclick = () => { show('breathe'); startBreathing(); };
-$('ovStop').onclick = () => stopBreathing(false);
+$('startBreathe').onclick=()=>startBreathing();
+$('palpStartBreathe').onclick=()=>{show('breathe');startBreathing();};
+$('ovStop').onclick=()=>stopBreathing(false);
+$('ovPause').onclick=()=>{if(breath?.paused)resumeBreathing();else pauseBreathing();};
 
 /* ------------------------------------------------------------------ palpitation */
 $('palpBtn').onclick = () => show('palp');

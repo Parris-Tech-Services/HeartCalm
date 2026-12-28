@@ -47,3 +47,7 @@ For current behavioural and safety details, read the implementation notes in [`d
 Sound and voice have independent controls. Soft air, ocean swell, soft bell, warm tone, original tone and silence are available; no browser TTS fallback. Provider clips must be generated once, not on each session. Run `node scripts/generate-breath-voices.mjs` with ELEVENLABS_API_KEY or CARTESIA_API_KEY and CARTESIA_VOICE_ID in a trusted environment. The fixed three cues are saved to audio/breath/; commit approved recordings for offline reuse. Never commit keys. If a clip is absent, the app uses visual cues and reports the missing recording.
 
 The three Naomy ElevenLabs cues were generated and bundled on 28 December 2026 (24 kHz mono MP3). Voice audio by ElevenLabs. Cartesia remains disabled until its recordings are supplied. No live synthesis or API key is needed for the bundled voice.
+
+## Background breathing sessions
+
+Audible sessions render one finite WAV track using the selected phase sounds and bundled ElevenLabs cues, then play through an HTML audio element with Media Session play/pause/stop. Countdown derives from the media playback clock, so throttled JS timers do not drift. Visual-only sessions use elapsed monotonic time. Other apps may take audio focus; resume if interrupted. Android/browser background policies still apply; closing or force-stopping the app is not supported.

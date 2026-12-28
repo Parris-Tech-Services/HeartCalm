@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {renderTrack,phaseAt} from '../breath-media.js';
+test('phase calculation catches up across background time',()=>{assert.equal(phaseAt([['in',4],['hold',7],['out',8]],40).type,'in');assert.equal(phaseAt([['in',4],['out',6]],17).left,3);});
+test('finite media length and WAV header',()=>{const b=renderTrack([['in',4],['out',6]],60,{chime:true,soundStyle:'ocean',soundVolume:25}, {},1000);assert.equal(b.byteLength,120044);const v=new DataView(b);assert.equal(v.getUint32(40,true),120000);assert.equal(v.getUint32(24,true),1000);});
+test('voice cues mixed in each phase even without sound',()=>{const b=renderTrack([['in',2],['out',2]],4,{voice:true,voiceVolume:100},{in:Float32Array.of(.5),out:Float32Array.of(-.5)},1000);const v=new DataView(b);assert.ok(v.getInt16(44,true)>0);assert.ok(v.getInt16(44+4000,true)<0);});
