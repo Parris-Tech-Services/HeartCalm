@@ -1,7 +1,7 @@
 /* Calm — service worker
    Cache-first for the app shell so it works fully offline once loaded.
    Bump CACHE when you change any file to force an update. */
-const CACHE = 'calm-v9';
+const CACHE = 'calm-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,21 @@ const ASSETS = [
   './audio/breath/naomy-in.mp3',
   './audio/breath/naomy-hold.mp3',
   './audio/breath/naomy-out.mp3',
+  './audio/breath/naomy-in-1.mp3',
+  './audio/breath/naomy-hold-1.mp3',
+  './audio/breath/naomy-out-1.mp3',
+  './audio/breath/kaia-in-0.mp3',
+  './audio/breath/kaia-in-1.mp3',
+  './audio/breath/kaia-hold-0.mp3',
+  './audio/breath/kaia-hold-1.mp3',
+  './audio/breath/kaia-out-0.mp3',
+  './audio/breath/kaia-out-1.mp3',
+  './audio/breath/mick-in-0.mp3',
+  './audio/breath/mick-in-1.mp3',
+  './audio/breath/mick-hold-0.mp3',
+  './audio/breath/mick-hold-1.mp3',
+  './audio/breath/mick-out-0.mp3',
+  './audio/breath/mick-out-1.mp3',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

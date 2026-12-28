@@ -10,7 +10,7 @@ import {
   SCHEMA_VERSION, normalizeEntry, normalizeLogs, entrySymptoms, entryReliever,
 } from './pure.js';
 
-import {phaseAt,renderTrack,loadVoiceClips} from './breath-media.js';
+import {phaseAt,renderTrack,loadVoiceClips,voicePath,VOICES} from './breath-media.js';
 const $ = id => document.getElementById(id);
 
 /* ------------------------------------------------------------------ data */
@@ -148,7 +148,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
 };
 const DEFAULT_SETTINGS = { theme:'dark', chime:false, vibe:false, voice:false, dim:false,
-  dur:300, pattern:'46', onboarded:false, patterns:[], soundStyle:'air', soundVolume:25, voiceStyle:'naomy', voiceVolume:65 };
+  dur:300, pattern:'46', onboarded:false, patterns:[], soundStyle:'air', soundVolume:25, voiceStyle:'naomy', voiceVolume:65, voiceMode:'varied' };
 const DEFAULT_EMERGENCY = { conditions:'', meds:'', allergies:'', contactName:'', contactPhone:'', notes:'' };
 const DEFAULT_CARDIO = { apptDate:'', holterDate:'', tests:'', gaps:'', questions:'' };
 
@@ -272,12 +272,12 @@ function completionChime(){
   });
 }
 function vibe(ms){ if(state.settings.vibe && navigator.vibrate){ try{ navigator.vibrate(ms); }catch(e){} } }
-function speakCue(type){
-  if(!state.settings.voice || !['naomy','cartesia'].includes(state.settings.voiceStyle)) return;
+function speakCue(type,variant=0){
+  if(!state.settings.voice || !VOICES.includes(state.settings.voiceStyle)) return;
   try{
     // Only prerecorded provider audio; never fall back to robotic browser speech.
     if(voiceAudio)voiceAudio.pause();
-    const clip=new Audio('./audio/breath/'+state.settings.voiceStyle+'-'+type+'.mp3');
+    const clip=new Audio(voicePath(state.settings.voiceStyle,type,variant));
     voiceAudio=clip;clip.volume=Math.max(0,Math.min(1,Number(state.settings.voiceVolume)/100||0));
     clip.play().catch(()=>{if(voiceAudio===clip){voiceAudio=null;$('voiceStatus').textContent='Voice clip unavailable — visual cues remain active.';}});
 
@@ -301,7 +301,7 @@ document.querySelectorAll('[data-dur]').forEach(b => b.onclick = () => {
 });
 function syncBreatheButtons(){
   $('soundStyle').value=state.settings.soundStyle; $('soundVolume').value=state.settings.soundVolume;
-  if(state.settings.voiceStyle!=='naomy')state.settings.voiceStyle='naomy'; $('voiceStyle').value=state.settings.voiceStyle; $('voiceVolume').value=state.settings.voiceVolume;
+  if(!VOICES.includes(state.settings.voiceStyle))state.settings.voiceStyle='naomy'; if(!['classic','varied','sparse','minimal'].includes(state.settings.voiceMode))state.settings.voiceMode='varied'; $('voiceStyle').value=state.settings.voiceStyle; $('voiceVolume').value=state.settings.voiceVolume; $('voiceMode').value=state.settings.voiceMode;
   document.querySelectorAll('[data-dur]').forEach(x => x.classList.toggle('on', +x.dataset.dur === state.settings.dur));
   renderPatternButtons();
   $('toggleChime').textContent = state.settings.chime ? '🔔 Sound on' : '🔕 Sound off';
@@ -319,19 +319,23 @@ $('toggleVoice').onclick = () => { state.settings.voice = !state.settings.voice;
 $('toggleDim').onclick   = () => { state.settings.dim   = !state.settings.dim;   save(); syncBreatheButtons(); applyDim(); };
 $('soundStyle').onchange=()=>{stopCueAudio();state.settings.soundStyle=$('soundStyle').value;state.settings.chime=state.settings.soundStyle!=='silent';save();syncBreatheButtons();};
 $('soundVolume').oninput=()=>{state.settings.soundVolume=+$('soundVolume').value;save();};
-$('voiceStyle').onchange=()=>{stopCueAudio();state.settings.voiceStyle=$('voiceStyle').value;state.settings.voice=true;$('voiceStatus').textContent='';save();syncBreatheButtons();};
+$('voiceStyle').onchange=()=>{stopCueAudio();state.settings.voiceStyle=$('voiceStyle').value;state.settings.voice=true;$('voiceStatus').textContent='';save();syncBreatheButtons();preloadVoices(state.settings.voiceStyle).catch(()=>{});};
+$('voiceMode').onchange=()=>{state.settings.voiceMode=$('voiceMode').value;save();};
 $('voiceVolume').oninput=()=>{state.settings.voiceVolume=+$('voiceVolume').value;save();};
 $('previewSound').onclick=()=>{stopCueAudio();guideTone('in',2,true);};
-$('previewVoice').onclick=()=>{stopCueAudio();const old=state.settings.voice;state.settings.voice=true;$('voiceStatus').textContent='';speakCue('in');state.settings.voice=old;};
+let previewVariant=0;
+$('previewVoice').onclick=()=>{stopCueAudio();const old=state.settings.voice;state.settings.voice=true;$('voiceStatus').textContent='';speakCue($('previewPhase').value,state.settings.voiceMode==='classic'?0:previewVariant++%2);state.settings.voice=old;};
 function applyDim(){ $('overlay').classList.toggle('dim', !!state.settings.dim); }
 
 /* ------------------------------------------------------------------ breathing engine */
-let breath=null, mediaUrl=null, voiceClips=null, voiceLoad=null, sessionToken=0;
+let breath=null, mediaUrl=null, sessionToken=0;
+const voiceClips=new Map(), voiceLoads=new Map();
 const sessionAudio=$('sessionAudio');
-function preloadVoices(){
- if(voiceClips)return Promise.resolve(voiceClips);
- if(!voiceLoad)voiceLoad=loadVoiceClips().then(v=>voiceClips=v).catch(e=>{voiceLoad=null;throw e});
- return voiceLoad;
+function preloadVoices(voice=state.settings.voiceStyle){
+ if(!VOICES.includes(voice))voice='naomy';
+ if(voiceClips.has(voice))return Promise.resolve(voiceClips.get(voice));
+ if(!voiceLoads.has(voice))voiceLoads.set(voice,loadVoiceClips(voice).then(v=>{voiceClips.set(voice,v);return v;}).catch(e=>{voiceLoads.delete(voice);throw e}));
+ return voiceLoads.get(voice);
 }
 preloadVoices().catch(()=>{});
 function mediaState(value){
@@ -397,7 +401,7 @@ async function startBreathing(overrideDur){
  $('ovStatus').textContent=audible?'Preparing background audio…':'Visual-only session — audio is off.';
  try{
   if(audible){
-   const clips=settings.voice&&settings.voiceVolume>0?(voiceClips||await preloadVoices()):{};
+   const clips=settings.voice&&settings.voiceVolume>0?(voiceClips.get(settings.voiceStyle)||await preloadVoices(settings.voiceStyle)):{};
    if(token!==sessionToken||breath!==b)return;
    const wav=renderTrack(pat.phases,total,settings,clips);
    mediaUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));

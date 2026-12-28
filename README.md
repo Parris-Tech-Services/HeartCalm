@@ -51,3 +51,7 @@ The three Naomy ElevenLabs cues were generated and bundled on 28 December 2026 (
 ## Background breathing sessions
 
 Audible sessions render one finite WAV track using the selected phase sounds and bundled ElevenLabs cues, then play through an HTML audio element with Media Session play/pause/stop. Countdown derives from the media playback clock, so throttled JS timers do not drift. Visual-only sessions use elapsed monotonic time. Other apps may take audio focus; resume if interrupted. Android/browser background policies still apply; closing or force-stopping the app is not supported.
+
+## Voice choices and less repetitive guidance
+
+Three Australian ElevenLabs voices: Naomy (calm), Kaia (bedtime), Mick (warm male). Each has two recorded variants for each inhale, hold and exhale cue. Varied alternates phrases by cycle; classic uses the original phrase; sparse and minimal guide every second or third cycle respectively, leaving sound cues independent. All 18 clips are bundled and cached offline; no per-session synthesis. Preview selects a phase and alternates its takes. Generated 15 new recordings using 184 ElevenLabs credits (plus original three previously generated).
